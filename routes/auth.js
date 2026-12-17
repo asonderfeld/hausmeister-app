@@ -25,6 +25,7 @@ router.post("/login", wrap(async (req, res) => {
       name: user.name,
       role: user.role,
       properties: user.properties,
+      language: user.language || null,
     },
   });
 }));

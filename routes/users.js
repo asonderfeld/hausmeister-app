@@ -3,11 +3,17 @@ const bcrypt = require("bcryptjs");
 const { readData, mutateData, nextId } = require("../lib/store");
 const { requireAuth, requireAdmin } = require("../lib/auth");
 const { HttpError } = require("../lib/errors");
+const { LANGUAGES } = require("../lib/i18n");
 
 const router = express.Router();
 const wrap = (fn) => (req, res, next) => fn(req, res, next).catch(next);
 
 const ROLES = ["admin", "hausmeister", "frontoffice"];
+
+// Feste App-Sprache pro Benutzer (de/en/sq). Leer/null = Sprache des Geräts.
+function validLanguage(language) {
+  return language === undefined || language === null || language === "" || LANGUAGES.includes(language);
+}
 
 function publicUser(u) {
   const { passwordHash, ...rest } = u;
@@ -34,12 +40,15 @@ router.get("/assignable", requireAuth, wrap(async (req, res) => {
 }));
 
 router.post("/", requireAuth, requireAdmin, wrap(async (req, res) => {
-  const { username, password, name, role, properties } = req.body;
+  const { username, password, name, role, properties, language } = req.body;
   if (!username || !password || !name || !role) {
     return res.status(400).json({ error: "username, password, name und role sind erforderlich." });
   }
   if (!ROLES.includes(role)) {
     return res.status(400).json({ error: "role muss admin, hausmeister oder frontoffice sein." });
+  }
+  if (!validLanguage(language)) {
+    return res.status(400).json({ error: "language muss de, en oder sq sein." });
   }
 
   // Prüfung auf doppelten Benutzernamen + Anlegen müssen atomar in einer
@@ -56,6 +65,7 @@ router.post("/", requireAuth, requireAdmin, wrap(async (req, res) => {
       name,
       role,
       properties: properties || [],
+      language: language || null,
     };
     users.push(newUser);
     return newUser;
@@ -65,9 +75,12 @@ router.post("/", requireAuth, requireAdmin, wrap(async (req, res) => {
 }));
 
 router.put("/:id", requireAuth, requireAdmin, wrap(async (req, res) => {
-  const { name, role, properties, password } = req.body;
+  const { name, role, properties, password, language } = req.body;
   if (role && !ROLES.includes(role)) {
     return res.status(400).json({ error: "role muss admin, hausmeister oder frontoffice sein." });
+  }
+  if (!validLanguage(language)) {
+    return res.status(400).json({ error: "language muss de, en oder sq sein." });
   }
   const passwordHash = password ? bcrypt.hashSync(password, 10) : null;
 
@@ -78,6 +91,7 @@ router.put("/:id", requireAuth, requireAdmin, wrap(async (req, res) => {
     if (role) u.role = role;
     if (properties) u.properties = properties;
     if (passwordHash) u.passwordHash = passwordHash;
+    if (language !== undefined) u.language = language || null;
     return u;
   });
 

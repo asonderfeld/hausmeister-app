@@ -10,19 +10,16 @@ let state = {
   ticketMine: false,
 };
 
-const CATEGORY_LABELS = {
-  sanitaer: "Sanitär",
-  elektrik: "Elektrik",
-  moebel: "Möbel",
-  heizung_klima: "Heizung/Klima",
-  sonstiges: "Sonstiges",
-};
-const STATUS_LABELS = { offen: "Offen", in_arbeit: "In Arbeit", erledigt: "Erledigt" };
-const ROLE_LABELS = { admin: "Admin", hausmeister: "Hausmeister", frontoffice: "Frontoffice" };
+// Anzeigetexte kommen aus public/i18n.js (DE/EN/SQ). Die internen Schlüssel
+// (sanitaer, offen, hausmeister, …) bleiben im Backend unverändert.
+const CATEGORY_KEYS = ["sanitaer", "elektrik", "moebel", "heizung_klima", "sonstiges"];
+const catLabel = (k) => txOr(`cat.${k}`, k);
+const statusLabel = (k) => txOr(`status.${k}`, k);
+const roleLabel = (k) => txOr(`role.${k}`, k);
 
 // ---------- API helper ----------
 async function api(path, { method = "GET", body } = {}) {
-  const headers = { "Content-Type": "application/json" };
+  const headers = { "Content-Type": "application/json", "X-Lang": currentLang };
   if (state.token) headers["Authorization"] = `Bearer ${state.token}`;
   const res = await fetch(`/api${path}`, {
     method,
@@ -30,7 +27,7 @@ async function api(path, { method = "GET", body } = {}) {
     body: body ? JSON.stringify(body) : undefined,
   });
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || "Fehler bei der Anfrage.");
+  if (!res.ok) throw new Error(data.error || tx("requestError"));
   return data;
 }
 
@@ -64,6 +61,8 @@ document.getElementById("login-form").addEventListener("submit", async (e) => {
     state.token = token;
     state.user = user;
     localStorage.setItem("token", token);
+    // Hat der Admin für diesen Benutzer eine feste Sprache hinterlegt, gilt sie ab dem Login.
+    if (user.language) setLang(user.language);
     await afterLogin();
   } catch (err) {
     errEl.textContent = err.message;
@@ -82,7 +81,7 @@ async function afterLogin() {
   document.getElementById("login-screen").hidden = true;
   document.getElementById("app-screen").hidden = false;
   document.getElementById("user-name").textContent = state.user.name;
-  document.getElementById("user-role").textContent = ROLE_LABELS[state.user.role] || state.user.role;
+  document.getElementById("user-role").textContent = roleLabel(state.user.role);
 
   state.properties = await api("/properties");
   state.selectedProperty = state.properties[0]?.code || null;
@@ -108,8 +107,8 @@ function renderPropertyPills() {
 // ---------- Tab bar ----------
 function renderTabBar() {
   const tabs = state.user.role === "admin"
-    ? [["tickets", "Aufträge"], ["ooo", "Außer Betrieb"], ["stats", "Statistik"], ["users", "Benutzer"]]
-    : [["tickets", "Aufträge"], ["ooo", "Außer Betrieb"]];
+    ? [["tickets", tx("tab.tickets")], ["ooo", tx("tab.ooo")], ["stats", tx("tab.stats")], ["users", tx("tab.users")]]
+    : [["tickets", tx("tab.tickets")], ["ooo", tx("tab.ooo")]];
 
   const bar = document.getElementById("tab-bar");
   bar.innerHTML = "";
@@ -135,17 +134,17 @@ function renderTab() {
 async function renderTicketsTab(main) {
   const header = document.createElement("div");
   header.className = "section-header";
-  header.innerHTML = `<h2>Aufträge</h2>`;
+  header.innerHTML = `<h2>${tx("tab.tickets")}</h2>`;
   const addBtn = document.createElement("button");
   addBtn.className = "fab-add";
-  addBtn.textContent = "+ Neuer Auftrag";
+  addBtn.textContent = tx("ticket.new");
   addBtn.onclick = openTicketForm;
   header.appendChild(addBtn);
   main.appendChild(header);
 
   const filterRow = document.createElement("div");
   filterRow.className = "filter-row";
-  [["all", "Alle"], ["offen", "Offen"], ["in_arbeit", "In Arbeit"], ["erledigt", "Erledigt"]].forEach(([key, label]) => {
+  [["all", tx("filter.all")], ["offen", statusLabel("offen")], ["in_arbeit", statusLabel("in_arbeit")], ["erledigt", statusLabel("erledigt")]].forEach(([key, label]) => {
     const chip = document.createElement("button");
     chip.className = "chip" + ((state.ticketFilter || "all") === key ? " active" : "");
     chip.textContent = label;
@@ -158,12 +157,12 @@ async function renderTicketsTab(main) {
   toggleRow.className = "filter-row";
   const overdueChip = document.createElement("button");
   overdueChip.className = "chip" + (state.ticketOverdue ? " active" : "");
-  overdueChip.textContent = "Überfällig";
+  overdueChip.textContent = tx("filter.overdue");
   overdueChip.onclick = () => { state.ticketOverdue = !state.ticketOverdue; renderTab(); };
   toggleRow.appendChild(overdueChip);
   const mineChip = document.createElement("button");
   mineChip.className = "chip" + (state.ticketMine ? " active" : "");
-  mineChip.textContent = "Meine Aufgaben";
+  mineChip.textContent = tx("filter.mine");
   mineChip.onclick = () => { state.ticketMine = !state.ticketMine; renderTab(); };
   toggleRow.appendChild(mineChip);
   main.appendChild(toggleRow);
@@ -181,7 +180,7 @@ async function renderTicketsTab(main) {
   const tickets = await api(`/tickets${query}`);
 
   if (tickets.length === 0) {
-    list.innerHTML = `<div class="empty-state">Keine Aufträge gefunden.</div>`;
+    list.innerHTML = `<div class="empty-state">${tx("ticket.none")}</div>`;
     return;
   }
 
@@ -194,7 +193,7 @@ function isOverdue(t) {
 
 function formatDueDate(iso) {
   if (!iso) return "";
-  return new Date(iso).toLocaleDateString("de-DE");
+  return new Date(iso).toLocaleDateString(currentLocale());
 }
 
 function renderTicketCard(t) {
@@ -205,16 +204,16 @@ function renderTicketCard(t) {
     <div class="card-top">
       <div>
         <div class="card-room">${t.propertyCode} · ${escapeHtml(t.room)}</div>
-        <div class="card-meta">${formatDate(t.createdAt)} · gemeldet von ${escapeHtml(t.reportedBy.name)}</div>
+        <div class="card-meta">${formatDate(t.createdAt)} · ${tx("ticket.reportedBy", { name: escapeHtml(t.reportedBy.name) })}</div>
       </div>
       ${t.status === "in_arbeit" ? '<span class="pulse-dot"></span>' : ""}
     </div>
     <div class="card-desc">${escapeHtml(t.description)}</div>
     <div class="badge-row">
-      <span class="badge badge-status-${t.status}">${STATUS_LABELS[t.status]}</span>
-      <span class="badge badge-cat">${CATEGORY_LABELS[t.category]}</span>
-      ${t.priority === "dringend" ? '<span class="badge badge-urgent">Dringend</span>' : ""}
-      ${isOverdue(t) ? `<span class="badge badge-overdue">Überfällig: ${formatDueDate(t.dueDate)}</span>` : (t.dueDate ? `<span class="badge badge-cat">Fällig: ${formatDueDate(t.dueDate)}</span>` : "")}
+      <span class="badge badge-status-${t.status}">${statusLabel(t.status)}</span>
+      <span class="badge badge-cat">${catLabel(t.category)}</span>
+      ${t.priority === "dringend" ? `<span class="badge badge-urgent">${tx("prio.dringend")}</span>` : ""}
+      ${isOverdue(t) ? `<span class="badge badge-overdue">${tx("ticket.overdueOn", { date: formatDueDate(t.dueDate) })}</span>` : (t.dueDate ? `<span class="badge badge-cat">${tx("ticket.dueOn", { date: formatDueDate(t.dueDate) })}</span>` : "")}
       ${t.assignedTo ? `<span class="badge badge-assigned">${escapeHtml(t.assignedTo.name)}</span>` : ""}
     </div>
   `;
@@ -222,7 +221,7 @@ function renderTicketCard(t) {
 }
 
 function assigneeOptions(list) {
-  return `<option value="">Niemand</option>` +
+  return `<option value="">${tx("assign.nobody")}</option>` +
     list.map((u) => `<option value="${u.id}">${escapeHtml(u.name)}</option>`).join("");
 }
 
@@ -242,39 +241,39 @@ async function openTicketForm() {
 
   openModal(`
     <button class="close-x" data-close>&times;</button>
-    <h3>Neuer Auftrag</h3>
+    <h3>${tx("ticket.newTitle")}</h3>
     <form id="ticket-form">
-      <label>Objekt
+      <label>${tx("form.property")}
         <select name="propertyCode" id="ticket-form-property">${propsOptions}</select>
       </label>
-      <label>Zimmer / Bereich
-        <input type="text" name="room" placeholder="z.B. 204 oder Lobby" required />
+      <label>${tx("form.room")}
+        <input type="text" name="room" placeholder="${tx("form.roomPh")}" required />
       </label>
-      <label>Kategorie
+      <label>${tx("form.category")}
         <select name="category">
-          ${Object.entries(CATEGORY_LABELS).map(([k, v]) => `<option value="${k}">${v}</option>`).join("")}
+          ${CATEGORY_KEYS.map((k) => `<option value="${k}">${catLabel(k)}</option>`).join("")}
         </select>
       </label>
-      <label>Beschreibung
-        <textarea name="description" placeholder="Was ist los?" required></textarea>
+      <label>${tx("form.description")}
+        <textarea name="description" placeholder="${tx("form.descriptionPh")}" required></textarea>
       </label>
-      <label>Foto (optional)
+      <label>${tx("form.photoOpt")}
         <input type="file" name="photo" accept="image/*" />
       </label>
-      <label>Zu erledigen bis (optional)
+      <label>${tx("form.dueOpt")}
         <input type="date" name="dueDate" />
       </label>
-      <label>Zuweisen an (optional)
+      <label>${tx("form.assignOpt")}
         <select name="assignedTo" id="ticket-form-assignee">${assigneeOptions(assignable)}</select>
       </label>
       <div class="toggle-row">
-        <label><input type="radio" name="priority" value="normal" checked /><span>Normal</span></label>
-        <label><input type="radio" name="priority" value="dringend" /><span>Dringend</span></label>
+        <label><input type="radio" name="priority" value="normal" checked /><span>${tx("prio.normal")}</span></label>
+        <label><input type="radio" name="priority" value="dringend" /><span>${tx("prio.dringend")}</span></label>
       </div>
       <p id="ticket-form-error" class="error-text" hidden></p>
       <div class="modal-actions">
-        <button type="button" class="btn-secondary" data-close>Abbrechen</button>
-        <button type="submit" class="btn-primary">Anlegen</button>
+        <button type="button" class="btn-secondary" data-close>${tx("btn.cancel")}</button>
+        <button type="submit" class="btn-primary">${tx("btn.create")}</button>
       </div>
     </form>
   `);
@@ -295,9 +294,9 @@ async function openTicketForm() {
     try {
       if (photoFile && photoFile.size > 0) {
         submitBtn.disabled = true;
-        submitBtn.textContent = "Foto wird verarbeitet…";
+        submitBtn.textContent = tx("photo.processing");
         photo = await resizeImage(photoFile);
-        submitBtn.textContent = "Anlegen";
+        submitBtn.textContent = tx("btn.create");
       }
       const body = {
         propertyCode: fd.get("propertyCode"),
@@ -317,7 +316,7 @@ async function openTicketForm() {
       errEl.hidden = false;
     } finally {
       submitBtn.disabled = false;
-      submitBtn.textContent = "Anlegen";
+      submitBtn.textContent = tx("btn.create");
     }
   });
 }
@@ -337,21 +336,21 @@ async function openTicketDetail(t) {
     <button class="close-x" data-close>&times;</button>
     <h3>${t.propertyCode} · ${escapeHtml(t.room)}</h3>
     <div class="badge-row" style="margin-bottom:10px;">
-      <span class="badge badge-status-${t.status}">${STATUS_LABELS[t.status]}</span>
-      <span class="badge badge-cat">${CATEGORY_LABELS[t.category]}</span>
-      ${t.priority === "dringend" ? '<span class="badge badge-urgent">Dringend</span>' : ""}
-      ${isOverdue(t) ? `<span class="badge badge-overdue">Überfällig: ${formatDueDate(t.dueDate)}</span>` : (t.dueDate ? `<span class="badge badge-cat">Fällig: ${formatDueDate(t.dueDate)}</span>` : "")}
+      <span class="badge badge-status-${t.status}">${statusLabel(t.status)}</span>
+      <span class="badge badge-cat">${catLabel(t.category)}</span>
+      ${t.priority === "dringend" ? `<span class="badge badge-urgent">${tx("prio.dringend")}</span>` : ""}
+      ${isOverdue(t) ? `<span class="badge badge-overdue">${tx("ticket.overdueOn", { date: formatDueDate(t.dueDate) })}</span>` : (t.dueDate ? `<span class="badge badge-cat">${tx("ticket.dueOn", { date: formatDueDate(t.dueDate) })}</span>` : "")}
       ${t.assignedTo ? `<span class="badge badge-assigned">${escapeHtml(t.assignedTo.name)}</span>` : ""}
     </div>
     <p>${escapeHtml(t.description)}</p>
     ${t.photo ? `<img src="${t.photo}" style="width:100%;border-radius:8px;margin-bottom:10px;" />` : ""}
-    <p class="card-meta">Gemeldet von ${escapeHtml(t.reportedBy.name)} am ${formatDate(t.createdAt)}</p>
-    ${t.startedAt ? `<p class="card-meta">Begonnen: ${formatDate(t.startedAt)}</p>` : ""}
-    ${t.completedAt ? `<p class="card-meta">Erledigt: ${formatDate(t.completedAt)}</p>` : ""}
-    ${t.completionNote ? `<p class="card-desc">Notiz: ${escapeHtml(t.completionNote)}</p>` : ""}
+    <p class="card-meta">${tx("ticket.reportedByOn", { name: escapeHtml(t.reportedBy.name), date: formatDate(t.createdAt) })}</p>
+    ${t.startedAt ? `<p class="card-meta">${tx("ticket.started", { date: formatDate(t.startedAt) })}</p>` : ""}
+    ${t.completedAt ? `<p class="card-meta">${tx("ticket.completed", { date: formatDate(t.completedAt) })}</p>` : ""}
+    ${t.completionNote ? `<p class="card-desc">${tx("ticket.note", { text: escapeHtml(t.completionNote) })}</p>` : ""}
     ${notes.length ? `
       <div style="margin-top:14px; display:flex; flex-direction:column; gap:10px;">
-        <strong style="font-size:13px;">Zwischenstand</strong>
+        <strong style="font-size:13px;">${tx("ticket.progress")}</strong>
         ${notes.map((n) => `
           <div style="border:1px solid var(--border, #ddd); border-radius:8px; padding:8px;">
             ${n.text ? `<p style="margin:0 0 6px;">${escapeHtml(n.text)}</p>` : ""}
@@ -366,29 +365,29 @@ async function openTicketDetail(t) {
 
   const actions = document.getElementById("ticket-actions");
   if (t.status !== "erledigt") {
-    actions.appendChild(actionButton("Frist/Zuweisung ändern", "btn-secondary", () => {
+    actions.appendChild(actionButton(tx("ticket.changeDueAssign"), "btn-secondary", () => {
       openTicketAssignForm(t);
     }));
   }
   if (t.status === "offen") {
-    actions.appendChild(actionButton("Als 'In Arbeit' markieren", "btn-primary", async () => {
+    actions.appendChild(actionButton(tx("ticket.markInProgress"), "btn-primary", async () => {
       await api(`/tickets/${t.id}/status`, { method: "PATCH", body: { status: "in_arbeit" } });
       closeModal(); renderTab();
     }));
   }
   if (t.status === "in_arbeit") {
-    actions.appendChild(actionButton("Foto/Kommentar hinzufügen", "btn-secondary", () => {
+    actions.appendChild(actionButton(tx("ticket.addNote"), "btn-secondary", () => {
       openTicketNoteForm(t);
     }));
-    actions.appendChild(actionButton("Als erledigt markieren", "btn-primary", async () => {
-      const note = prompt("Kurze Notiz zur Erledigung (optional):") || undefined;
+    actions.appendChild(actionButton(tx("ticket.markDone"), "btn-primary", async () => {
+      const note = prompt(tx("ticket.completionPrompt")) || undefined;
       await api(`/tickets/${t.id}/status`, { method: "PATCH", body: { status: "erledigt", completionNote: note } });
       closeModal(); renderTab();
     }));
   }
   if (state.user.role === "admin") {
-    actions.appendChild(actionButton("Auftrag löschen", "btn-secondary", async () => {
-      if (!confirm("Auftrag wirklich löschen?")) return;
+    actions.appendChild(actionButton(tx("ticket.delete"), "btn-secondary", async () => {
+      if (!confirm(tx("ticket.confirmDelete"))) return;
       await api(`/tickets/${t.id}`, { method: "DELETE" });
       closeModal(); renderTab();
     }));
@@ -399,18 +398,18 @@ async function openTicketDetail(t) {
 function openTicketNoteForm(t) {
   openModal(`
     <button class="close-x" data-close>&times;</button>
-    <h3>Zwischenstand hinzufügen</h3>
+    <h3>${tx("note.title")}</h3>
     <form id="ticket-note-form">
-      <label>Kommentar (optional)
-        <textarea name="text" placeholder="Was gibt es zu berichten?"></textarea>
+      <label>${tx("note.commentOpt")}
+        <textarea name="text" placeholder="${tx("note.commentPh")}"></textarea>
       </label>
-      <label>Foto (optional)
+      <label>${tx("form.photoOpt")}
         <input type="file" name="photo" accept="image/*" />
       </label>
       <p id="ticket-note-form-error" class="error-text" hidden></p>
       <div class="modal-actions">
-        <button type="button" class="btn-secondary" data-close>Abbrechen</button>
-        <button type="submit" class="btn-primary">Hinzufügen</button>
+        <button type="button" class="btn-secondary" data-close>${tx("btn.cancel")}</button>
+        <button type="submit" class="btn-primary">${tx("btn.add")}</button>
       </div>
     </form>
   `);
@@ -425,16 +424,16 @@ function openTicketNoteForm(t) {
     let photo;
     const submitBtn = form.querySelector('button[type="submit"]');
     if (!text && (!photoFile || photoFile.size === 0)) {
-      errEl.textContent = "Bitte Kommentar oder Foto angeben.";
+      errEl.textContent = tx("note.needOne");
       errEl.hidden = false;
       return;
     }
     try {
       if (photoFile && photoFile.size > 0) {
         submitBtn.disabled = true;
-        submitBtn.textContent = "Foto wird verarbeitet…";
+        submitBtn.textContent = tx("photo.processing");
         photo = await resizeImage(photoFile);
-        submitBtn.textContent = "Hinzufügen";
+        submitBtn.textContent = tx("btn.add");
       }
       await api(`/tickets/${t.id}/notes`, { method: "POST", body: { text, photo } });
       closeModal();
@@ -444,7 +443,7 @@ function openTicketNoteForm(t) {
       errEl.hidden = false;
     } finally {
       submitBtn.disabled = false;
-      submitBtn.textContent = "Hinzufügen";
+      submitBtn.textContent = tx("btn.add");
     }
   });
 }
@@ -457,18 +456,18 @@ async function openTicketAssignForm(t) {
 
   openModal(`
     <button class="close-x" data-close>&times;</button>
-    <h3>Frist/Zuweisung ändern</h3>
+    <h3>${tx("ticket.changeDueAssign")}</h3>
     <form id="ticket-assign-form">
-      <label>Zu erledigen bis (optional)
+      <label>${tx("form.dueOpt")}
         <input type="date" name="dueDate" value="${dueValue}" />
       </label>
-      <label>Zuweisen an (optional)
+      <label>${tx("form.assignOpt")}
         <select name="assignedTo">${assigneeOptions(assignable)}</select>
       </label>
       <p id="ticket-assign-form-error" class="error-text" hidden></p>
       <div class="modal-actions">
-        <button type="button" class="btn-secondary" data-close>Abbrechen</button>
-        <button type="submit" class="btn-primary">Speichern</button>
+        <button type="button" class="btn-secondary" data-close>${tx("btn.cancel")}</button>
+        <button type="submit" class="btn-primary">${tx("btn.save")}</button>
       </div>
     </form>
   `);
@@ -502,10 +501,10 @@ async function openTicketAssignForm(t) {
 async function renderOooTab(main) {
   const header = document.createElement("div");
   header.className = "section-header";
-  header.innerHTML = `<h2>Außer Betrieb</h2>`;
+  header.innerHTML = `<h2>${tx("tab.ooo")}</h2>`;
   const addBtn = document.createElement("button");
   addBtn.className = "fab-add";
-  addBtn.textContent = "+ Melden";
+  addBtn.textContent = tx("ooo.add");
   addBtn.onclick = openOooForm;
   header.appendChild(addBtn);
   main.appendChild(header);
@@ -513,7 +512,7 @@ async function renderOooTab(main) {
   const note = document.createElement("p");
   note.className = "card-meta";
   note.style.marginBottom = "12px";
-  note.textContent = "Nur interne Markierung – sperrt das Zimmer nicht in Apaleo.";
+  note.textContent = tx("ooo.hint");
   main.appendChild(note);
 
   const list = document.createElement("div");
@@ -524,7 +523,7 @@ async function renderOooTab(main) {
   const entries = await api(`/outoforder${query}`);
 
   if (entries.length === 0) {
-    list.innerHTML = `<div class="empty-state">Keine offenen Meldungen.</div>`;
+    list.innerHTML = `<div class="empty-state">${tx("ooo.none")}</div>`;
     return;
   }
 
@@ -535,13 +534,13 @@ async function renderOooTab(main) {
       <div class="card-top">
         <div>
           <div class="card-room">${e.propertyCode} · ${escapeHtml(e.room)}</div>
-          <div class="card-meta">gemeldet von ${escapeHtml(e.createdBy.name)} am ${formatDate(e.createdAt)}</div>
+          <div class="card-meta">${tx("ticket.reportedByOn", { name: escapeHtml(e.createdBy.name), date: formatDate(e.createdAt) })}</div>
         </div>
       </div>
       <div class="card-desc">${escapeHtml(e.reason)}</div>
-      ${e.expectedEnd ? `<div class="card-meta">Voraussichtlich bis: ${escapeHtml(e.expectedEnd)}</div>` : ""}
+      ${e.expectedEnd ? `<div class="card-meta">${tx("ooo.expectedUntil", { date: escapeHtml(formatDueDate(e.expectedEnd)) })}</div>` : ""}
     `;
-    const resolveBtn = actionButton("Aufheben", "btn-secondary", async () => {
+    const resolveBtn = actionButton(tx("ooo.resolve"), "btn-secondary", async () => {
       await api(`/outoforder/${e.id}/resolve`, { method: "PATCH" });
       renderTab();
     });
@@ -555,24 +554,24 @@ function openOooForm() {
   const propsOptions = state.properties.map((p) => `<option value="${p.code}" ${p.code === state.selectedProperty ? "selected" : ""}>${p.code} – ${p.name}</option>`).join("");
   openModal(`
     <button class="close-x" data-close>&times;</button>
-    <h3>Technisches Problem melden</h3>
+    <h3>${tx("ooo.title")}</h3>
     <form id="ooo-form">
-      <label>Objekt
+      <label>${tx("form.property")}
         <select name="propertyCode">${propsOptions}</select>
       </label>
-      <label>Zimmer / Bereich
+      <label>${tx("form.room")}
         <input type="text" name="room" required />
       </label>
-      <label>Grund
-        <textarea name="reason" placeholder="z.B. Wasserschaden, Renovierung" required></textarea>
+      <label>${tx("ooo.reason")}
+        <textarea name="reason" placeholder="${tx("ooo.reasonPh")}" required></textarea>
       </label>
-      <label>Voraussichtliches Ende (optional)
+      <label>${tx("ooo.expectedEndOpt")}
         <input type="date" name="expectedEnd" />
       </label>
       <p id="ooo-form-error" class="error-text" hidden></p>
       <div class="modal-actions">
-        <button type="button" class="btn-secondary" data-close>Abbrechen</button>
-        <button type="submit" class="btn-primary">Melden</button>
+        <button type="button" class="btn-secondary" data-close>${tx("btn.cancel")}</button>
+        <button type="submit" class="btn-primary">${tx("ooo.submit")}</button>
       </div>
     </form>
   `);
@@ -602,7 +601,7 @@ function openOooForm() {
 
 // ---------- Statistik (Admin) ----------
 async function renderStatsTab(main) {
-  main.innerHTML = `<div class="section-header"><h2>Statistik</h2></div>`;
+  main.innerHTML = `<div class="section-header"><h2>${tx("tab.stats")}</h2></div>`;
   const tickets = await api("/tickets");
   const relevant = state.selectedProperty ? tickets.filter((t) => t.propertyCode === state.selectedProperty) : tickets;
 
@@ -619,10 +618,10 @@ async function renderStatsTab(main) {
   const grid = document.createElement("div");
   grid.className = "stat-grid";
   grid.innerHTML = `
-    <div class="stat-box"><div class="stat-num">${open}</div><div class="stat-label">Offen</div></div>
-    <div class="stat-box"><div class="stat-num">${inProgress}</div><div class="stat-label">In Arbeit</div></div>
-    <div class="stat-box"><div class="stat-num">${done.length}</div><div class="stat-label">Erledigt (gesamt)</div></div>
-    <div class="stat-box"><div class="stat-num">${avgMinutes !== null ? avgMinutes + " min" : "–"}</div><div class="stat-label">Ø Bearbeitungszeit</div></div>
+    <div class="stat-box"><div class="stat-num">${open}</div><div class="stat-label">${statusLabel("offen")}</div></div>
+    <div class="stat-box"><div class="stat-num">${inProgress}</div><div class="stat-label">${statusLabel("in_arbeit")}</div></div>
+    <div class="stat-box"><div class="stat-num">${done.length}</div><div class="stat-label">${tx("stats.doneTotal")}</div></div>
+    <div class="stat-box"><div class="stat-num">${avgMinutes !== null ? avgMinutes + " min" : "–"}</div><div class="stat-label">${tx("stats.avgTime")}</div></div>
   `;
   main.appendChild(grid);
 
@@ -630,12 +629,12 @@ async function renderStatsTab(main) {
   relevant.forEach((t) => { byCategory[t.category] = (byCategory[t.category] || 0) + 1; });
   const catList = document.createElement("div");
   catList.className = "card-list";
-  catList.innerHTML = `<h3 style="font-size:15px;color:var(--petrol);margin-bottom:6px;">Nach Kategorie</h3>`;
+  catList.innerHTML = `<h3 style="font-size:15px;color:var(--petrol);margin-bottom:6px;">${tx("stats.byCategory")}</h3>`;
   Object.entries(byCategory).forEach(([cat, count]) => {
     const row = document.createElement("div");
     row.className = "ticket-card";
     row.style.cursor = "default";
-    row.innerHTML = `<div class="card-top"><span>${CATEGORY_LABELS[cat]}</span><strong>${count}</strong></div>`;
+    row.innerHTML = `<div class="card-top"><span>${catLabel(cat)}</span><strong>${count}</strong></div>`;
     catList.appendChild(row);
   });
   main.appendChild(catList);
@@ -645,10 +644,10 @@ async function renderStatsTab(main) {
 async function renderUsersTab(main) {
   const header = document.createElement("div");
   header.className = "section-header";
-  header.innerHTML = `<h2>Benutzer</h2>`;
+  header.innerHTML = `<h2>${tx("tab.users")}</h2>`;
   const addBtn = document.createElement("button");
   addBtn.className = "fab-add";
-  addBtn.textContent = "+ Neuer Benutzer";
+  addBtn.textContent = tx("user.add");
   addBtn.onclick = () => openUserForm();
   header.appendChild(addBtn);
   main.appendChild(header);
@@ -665,7 +664,7 @@ async function renderUsersTab(main) {
       <div class="card-top">
         <div>
           <div class="card-room">${escapeHtml(u.name)} <span class="card-meta">(${escapeHtml(u.username)})</span></div>
-          <div class="card-meta">${ROLE_LABELS[u.role] || u.role} · ${u.properties.join(", ") || "keine Objekte"}</div>
+          <div class="card-meta">${roleLabel(u.role)} · ${u.properties.join(", ") || tx("user.noProperties")}${u.language ? ` · ${LANGS[u.language]?.short || u.language}` : ""}</div>
         </div>
       </div>
     `;
@@ -684,31 +683,37 @@ function openUserForm(existing) {
 
   openModal(`
     <button class="close-x" data-close>&times;</button>
-    <h3>${existing ? "Benutzer bearbeiten" : "Neuer Benutzer"}</h3>
+    <h3>${existing ? tx("user.editTitle") : tx("user.newTitle")}</h3>
     <form id="user-form">
-      <label>Benutzername
+      <label>${tx("login.username")}
         <input type="text" name="username" value="${existing?.username || ""}" ${existing ? "disabled" : ""} required />
       </label>
-      <label>Name
+      <label>${tx("user.name")}
         <input type="text" name="name" value="${existing?.name || ""}" required />
       </label>
-      <label>Passwort ${existing ? "(leer lassen = unverändert)" : ""}
+      <label>${tx("login.password")} ${existing ? tx("user.passwordKeep") : ""}
         <input type="password" name="password" ${existing ? "" : "required"} />
       </label>
-      <label>Rolle
+      <label>${tx("user.role")}
         <select name="role">
-          <option value="hausmeister" ${existing?.role === "hausmeister" ? "selected" : ""}>Hausmeister</option>
-          <option value="frontoffice" ${existing?.role === "frontoffice" ? "selected" : ""}>Frontoffice</option>
-          <option value="admin" ${existing?.role === "admin" ? "selected" : ""}>Admin</option>
+          <option value="hausmeister" ${existing?.role === "hausmeister" ? "selected" : ""}>${roleLabel("hausmeister")}</option>
+          <option value="frontoffice" ${existing?.role === "frontoffice" ? "selected" : ""}>${roleLabel("frontoffice")}</option>
+          <option value="admin" ${existing?.role === "admin" ? "selected" : ""}>${roleLabel("admin")}</option>
+        </select>
+      </label>
+      <label>${tx("user.language")}
+        <select name="language">
+          <option value="">${tx("user.languageAuto")}</option>
+          ${Object.entries(LANGS).map(([code, l]) => `<option value="${code}" ${existing?.language === code ? "selected" : ""}>${l.label}</option>`).join("")}
         </select>
       </label>
       <div>${propsCheckboxes}</div>
       <p id="user-form-error" class="error-text" hidden></p>
       <div class="modal-actions">
-        <button type="button" class="btn-secondary" data-close>Abbrechen</button>
-        <button type="submit" class="btn-primary">${existing ? "Speichern" : "Anlegen"}</button>
+        <button type="button" class="btn-secondary" data-close>${tx("btn.cancel")}</button>
+        <button type="submit" class="btn-primary">${existing ? tx("btn.save") : tx("btn.create")}</button>
       </div>
-      ${existing ? `<button type="button" id="delete-user-btn" class="btn-secondary" style="margin-top:8px; border-color:var(--red-strong); color:var(--red-strong);">Benutzer löschen</button>` : ""}
+      ${existing ? `<button type="button" id="delete-user-btn" class="btn-secondary" style="margin-top:8px; border-color:var(--red-strong); color:var(--red-strong);">${tx("user.delete")}</button>` : ""}
     </form>
   `);
 
@@ -719,13 +724,13 @@ function openUserForm(existing) {
     const properties = fd.getAll("properties");
     try {
       if (existing) {
-        const body = { name: fd.get("name"), role: fd.get("role"), properties };
+        const body = { name: fd.get("name"), role: fd.get("role"), properties, language: fd.get("language") || null };
         if (fd.get("password")) body.password = fd.get("password");
         await api(`/users/${existing.id}`, { method: "PUT", body });
       } else {
         await api("/users", {
           method: "POST",
-          body: { username: fd.get("username"), password: fd.get("password"), name: fd.get("name"), role: fd.get("role"), properties },
+          body: { username: fd.get("username"), password: fd.get("password"), name: fd.get("name"), role: fd.get("role"), properties, language: fd.get("language") || null },
         });
       }
       closeModal();
@@ -739,7 +744,7 @@ function openUserForm(existing) {
   if (existing) {
     document.getElementById("delete-user-btn").addEventListener("click", async () => {
       const errEl = document.getElementById("user-form-error");
-      if (!confirm(`Benutzer "${existing.name}" wirklich löschen?`)) return;
+      if (!confirm(tx("user.confirmDelete", { name: existing.name }))) return;
       try {
         await api(`/users/${existing.id}`, { method: "DELETE" });
         closeModal();
@@ -783,7 +788,7 @@ function escapeHtml(str) {
 function formatDate(iso) {
   if (!iso) return "";
   const d = new Date(iso);
-  return d.toLocaleDateString("de-DE") + " " + d.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
+  return d.toLocaleDateString(currentLocale()) + " " + d.toLocaleTimeString(currentLocale(), { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 }
 function fileToDataUrl(file) {
   return new Promise((resolve, reject) => {
@@ -829,5 +834,26 @@ function resizeImage(file, maxDim = 1280, quality = 0.7) {
     reader.readAsDataURL(file);
   });
 }
+
+// ---------- Sprache umschalten (Login + Header) ----------
+function setupLangSelect(sel, short) {
+  sel.innerHTML = Object.entries(LANGS)
+    .map(([code, l]) => `<option value="${code}">${short ? l.short : l.label}</option>`)
+    .join("");
+  sel.value = currentLang;
+  sel.addEventListener("change", () => {
+    setLang(sel.value);
+    // App neu zeichnen, damit Tabs, Listen und Badges die neue Sprache zeigen.
+    if (state.user && !document.getElementById("app-screen").hidden) {
+      closeModal();
+      document.getElementById("user-role").textContent = roleLabel(state.user.role);
+      renderTabBar();
+      renderTab();
+    }
+  });
+}
+setupLangSelect(document.getElementById("login-lang"), false);
+setupLangSelect(document.getElementById("header-lang"), true);
+applyStaticTranslations();
 
 init();

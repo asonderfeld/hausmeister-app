@@ -278,3 +278,18 @@ main#main-content { padding: 16px; padding-bottom: 90px; min-height: 60vh; }
 .stat-box { background: white; border-radius: var(--radius); padding: 14px; text-align: center; box-shadow: 0 1px 3px rgba(0,0,0,0.08); }
 .stat-num { font-size: 24px; font-weight: 700; color: var(--gold-dark); font-family: 'Playfair Display', serif; }
 .stat-label { font-size: 11.5px; color: #8b8470; margin-top: 2px; }
+
+/* SPRACHE (DE / EN / SQ) */
+.lang-select {
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  border-radius: 20px;
+  padding: 3px 8px;
+  cursor: pointer;
+  background: rgba(255,255,255,0.12);
+  color: white;
+  border: 1px solid rgba(255,255,255,0.35);
+}
+.lang-select option { color: var(--text-dark); }
+.login-lang { position: absolute; top: 16px; right: 16px; padding: 5px 10px; }

@@ -22,19 +22,20 @@
 
 <!-- LOGIN -->
 <div id="login-screen" class="screen">
+  <select id="login-lang" class="lang-select login-lang"></select>
   <div class="login-box">
     <img src="icons/icon.svg" alt="mk hotels" class="login-logo" />
     <h1 class="brand">mk <span class="sep">|</span> technik</h1>
-    <p class="brand-sub">Haustechnik &amp; Wartung</p>
+    <p class="brand-sub" data-i18n="brand.sub">Haustechnik &amp; Wartung</p>
     <form id="login-form">
-      <label>Benutzername
+      <label><span data-i18n="login.username">Benutzername</span>
         <input type="text" id="login-username" autocomplete="username" required />
       </label>
-      <label>Passwort
+      <label><span data-i18n="login.password">Passwort</span>
         <input type="password" id="login-password" autocomplete="current-password" required />
       </label>
       <p id="login-error" class="error-text" hidden></p>
-      <button type="submit" class="btn-primary">Anmelden</button>
+      <button type="submit" class="btn-primary" data-i18n="login.submit">Anmelden</button>
     </form>
   </div>
 </div>
@@ -50,7 +51,8 @@
       <div class="header-user">
         <span id="user-name"></span>
         <span id="user-role" class="role-badge"></span>
-        <button id="logout-btn" class="icon-btn" title="Abmelden">⏻</button>
+        <select id="header-lang" class="lang-select lang-select-header"></select>
+        <button id="logout-btn" class="icon-btn" title="Abmelden" data-i18n-title="header.logout">⏻</button>
       </div>
     </div>
     <div id="property-pills" class="property-pills"></div>
@@ -66,6 +68,7 @@
   <div id="modal" class="modal"></div>
 </div>
 
+<script src="i18n.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

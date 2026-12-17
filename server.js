@@ -6,9 +6,11 @@ const userRoutes = require("./routes/users");
 const propertyRoutes = require("./routes/properties");
 const ticketRoutes = require("./routes/tickets");
 const outOfOrderRoutes = require("./routes/outoforder");
+const { translateErrors } = require("./lib/i18n");
 
 const app = express();
 app.use(express.json({ limit: "5mb" })); // limit erhöht wegen Foto-Uploads (base64)
+app.use(translateErrors); // Fehlermeldungen je nach X-Lang (de/en/sq), siehe lib/i18n.js
 
 app.use("/api/auth", authRoutes);
 app.use("/api/users", userRoutes);
